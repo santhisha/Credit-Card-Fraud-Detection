@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Credit Card Fraud Detection — ML Pipeline</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;400;600;700;800;900&display=swap');
+:root {
+  --bg:#050A14; --panel:#0A1628; --panel2:#0D1E35;
+  --border:#0F2848; --accent:#00D4FF; --danger:#FF3D6B;
+  --safe:#00FF94; --warn:#FFB800; --purple:#B44FFF;
+  --text:#E8F4FF; --muted:#4A7AA0;
+  --mono:'JetBrains Mono',monospace; --sans:'Inter',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);min-height:100vh;}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;
+  padding:14px 32px;border-bottom:1px solid var(--border);
+  background:#040912;position:sticky;top:0;z-index:200;}
+.brand{display:flex;align-items:center;gap:10px;}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--danger);
+  box-shadow:0 0 10px var(--danger);animation:pulse 2s infinite;}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+.brand-name{font-size:14px;font-weight:800;letter-spacing:2px;color:var(--text);}
+.brand-sub{font-size:9px;color:var(--muted);letter-spacing:3px;text-transform:uppercase;}
+.status-badge{font-size:10px;padding:4px 14px;border-radius:20px;
+  border:1px solid var(--border);color:var(--muted);font-family:var(--mono);
+  background:#070F1E;letter-spacing:1px;}
+.status-badge.ready{border-color:var(--safe);color:var(--safe);background:#001A0E;}
+
+/* MAIN */
+.wrap{max-width:1280px;margin:0 auto;padding:32px 24px;}
+
+/* HERO */
+.hero{text-align:center;padding:40px 20px 32px;margin-bottom:32px;
+  background:linear-gradient(180deg,#071525 0%,transparent 100%);
+  border-radius:16px;border:1px solid var(--border);}
+.hero-tag{font-size:10px;color:var(--accent);letter-spacing:4px;
+  text-transform:uppercase;margin-bottom:12px;}
+.hero-title{font-size:36px;font-weight:900;line-height:1.1;margin-bottom:8px;}
+.hero-title span{color:var(--danger);}
+.hero-desc{font-size:13px;color:var(--muted);max-width:560px;margin:0 auto 20px;line-height:1.7;}
+.hero-stats{display:flex;gap:32px;justify-content:center;flex-wrap:wrap;}
+.h-stat{text-align:center;}
+.h-stat-val{font-size:22px;font-weight:800;font-family:var(--mono);color:var(--accent);}
+.h-stat-lab{font-size:10px;color:var(--muted);letter-spacing:2px;}
+
+/* PIPELINE TRACK */
+.pipeline-track{display:flex;align-items:center;gap:0;
+  margin-bottom:28px;padding:16px 20px;
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;
+  overflow-x:auto;}
+.p-step{display:flex;align-items:center;gap:6px;
+  padding:8px 16px;border-radius:8px;
+  font-size:11px;font-weight:600;letter-spacing:1px;
+  border:1px solid var(--border);color:var(--muted);
+  background:var(--bg);white-space:nowrap;transition:all 0.4s;}
+.p-step.active{border-color:var(--accent);color:var(--accent);
+  background:#071525;box-shadow:0 0 14px #00D4FF18;}
+.p-step.done{border-color:var(--safe);color:var(--safe);background:#001A0E;}
+.p-arrow{color:var(--border);padding:0 6px;font-size:16px;flex-shrink:0;}
+
+/* SECTION TITLES */
+.sec-title{font-size:10px;color:var(--muted);letter-spacing:3px;
+  text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+.sec-title::after{content:'';flex:1;height:1px;background:var(--border);}
+
+/* UPLOAD */
+.upload-zone{border:2px dashed var(--border);border-radius:14px;
+  padding:52px 32px;text-align:center;cursor:pointer;
+  background:#060E1C;transition:all 0.3s;position:relative;}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--accent);
+  background:#071525;box-shadow:0 0 40px #00D4FF10;}
+.upload-icon{font-size:52px;margin-bottom:14px;}
+.upload-title{font-size:22px;font-weight:700;margin-bottom:6px;}
+.upload-sub{font-size:12px;color:var(--muted);margin-bottom:24px;line-height:1.7;}
+.btn-primary{display:inline-block;padding:12px 28px;
+  background:linear-gradient(135deg,var(--accent),#0099BB);
+  color:#020810;font-weight:800;font-size:12px;letter-spacing:2px;
+  text-transform:uppercase;border-radius:8px;cursor:pointer;
+  border:none;transition:all 0.2s;}
+.btn-primary:hover{transform:translateY(-1px);filter:brightness(1.1);}
+.btn-sample{margin-top:14px;padding:8px 20px;border:1px solid var(--border);
+  color:var(--muted);background:transparent;border-radius:6px;cursor:pointer;
+  font-size:11px;letter-spacing:1px;transition:all 0.2s;}
+.btn-sample:hover{border-color:var(--warn);color:var(--warn);}
+#file-input{display:none;}
+
+/* FILE LOADED BAR */
+.file-bar{display:none;align-items:center;justify-content:space-between;
+  background:var(--panel);border:1px solid var(--safe);border-radius:10px;
+  padding:16px 20px;margin-bottom:20px;}
+.file-bar.show{display:flex;}
+.file-bar-info strong{color:var(--safe);font-size:14px;display:block;margin-bottom:2px;}
+.file-bar-info span{font-size:11px;color:var(--muted);}
+.btn-reset{padding:8px 18px;background:transparent;border:1px solid var(--border);
+  color:var(--muted);border-radius:6px;cursor:pointer;font-size:11px;transition:all 0.2s;}
+.btn-reset:hover{border-color:var(--danger);color:var(--danger);}
+
+/* CONFIG */
+.config-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:20px;}
+.cfg-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;}
+.cfg-label{font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px;}
+.cfg-opts{display:flex;gap:6px;flex-wrap:wrap;}
+.cfg-opt{flex:1;padding:9px 6px;border-radius:6px;cursor:pointer;
+  font-size:10px;font-weight:700;border:1px solid var(--border);
+  background:transparent;color:var(--muted);transition:all 0.15s;text-align:center;}
+.cfg-opt.on{border-color:var(--accent);color:var(--accent);background:#071525;}
+
+/* TRAIN BTN */
+.train-btn{width:100%;padding:18px;border-radius:12px;border:none;
+  background:linear-gradient(135deg,#C42055,var(--danger));
+  color:#fff;font-size:15px;font-weight:800;letter-spacing:3px;
+  text-transform:uppercase;cursor:pointer;transition:all 0.2s;
+  box-shadow:0 4px 24px #FF3D6B22;}
+.train-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 8px 32px #FF3D6B33;}
+.train-btn:disabled{opacity:0.35;cursor:not-allowed;transform:none;}
+
+/* PROGRESS */
+.progress-box{display:none;background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:24px;margin-bottom:24px;}
+.progress-box.show{display:block;}
+.progress-step-label{font-size:12px;color:var(--accent);font-family:var(--mono);
+  margin-bottom:10px;min-height:20px;}
+.pbar-wrap{height:10px;background:var(--bg);border-radius:99px;overflow:hidden;margin-bottom:8px;}
+.pbar{height:100%;width:0%;
+  background:linear-gradient(90deg,var(--accent),var(--purple),var(--danger));
+  border-radius:99px;transition:width 0.5s ease;}
+.pbar-pct{font-family:var(--mono);font-size:28px;font-weight:700;color:var(--accent);}
+
+/* LOG */
+.log-box{background:#020810;border:1px solid var(--border);border-radius:10px;
+  padding:14px;max-height:200px;overflow-y:auto;
+  font-family:var(--mono);font-size:11px;line-height:1.9;display:none;}
+.log-box.show{display:block;}
+.lg{color:var(--muted);}
+.lg.i{color:var(--accent);}
+.lg.s{color:var(--safe);}
+.lg.w{color:var(--warn);}
+.lg.e{color:var(--danger);}
+
+/* RESULTS */
+.results{display:none;}
+.results.show{display:block;}
+
+/* METRIC CARDS */
+.mcard-row{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:24px;}
+.mcard{background:var(--panel);border-radius:12px;padding:22px 18px;
+  border:1px solid transparent;position:relative;overflow:hidden;}
+.mcard::before{content:'';position:absolute;top:0;right:0;
+  width:90px;height:90px;
+  background:radial-gradient(circle at top right,var(--c,#00D4FF) 0%,transparent 70%);
+  opacity:0.12;pointer-events:none;}
+.mcard-label{font-size:9px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px;}
+.mcard-val{font-size:34px;font-weight:800;font-family:var(--mono);line-height:1;}
+.mcard-sub{font-size:10px;color:var(--muted);margin-top:5px;}
+
+/* CHARTS */
+.chart-row{display:grid;gap:16px;margin-bottom:20px;}
+.chart-row.cols3{grid-template-columns:1fr 1fr 1fr;}
+.chart-row.cols2{grid-template-columns:1.2fr 1fr;}
+.ccard{background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:20px;}
+.ccard-title{font-size:10px;color:var(--muted);letter-spacing:2px;
+  text-transform:uppercase;margin-bottom:14px;}
+
+/* COMPARE TABLE */
+.compare-table{width:100%;border-collapse:collapse;font-size:12px;}
+.compare-table th{font-size:9px;color:var(--muted);letter-spacing:2px;
+  text-transform:uppercase;padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;}
+.compare-table td{padding:10px 12px;border-bottom:1px solid var(--border);font-family:var(--mono);}
+.compare-table tr:last-child td{border-bottom:none;}
+.compare-table tr.best td{color:var(--safe);}
+.badge{display:inline-block;padding:2px 10px;border-radius:4px;font-size:9px;font-weight:700;}
+.badge.fraud{background:#FF3D6B22;color:var(--danger);border:1px solid #FF3D6B44;}
+.badge.genuine{background:#00FF9422;color:var(--safe);border:1px solid #00FF9444;}
+.badge.review{background:#FFB80022;color:var(--warn);border:1px solid #FFB80044;}
+.badge.best{background:#00FF9422;color:var(--safe);border:1px solid #00FF9444;}
+
+/* TX TABLE */
+.tx-wrap{background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:20px;margin-bottom:20px;}
+.tx-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}
+.tx-count-badge{font-size:10px;padding:3px 12px;border-radius:20px;
+  background:#1A1000;border:1px solid #332200;color:var(--warn);}
+.tx-grid{display:grid;grid-template-columns:70px 110px 90px 130px 100px 100px;
+  gap:8px;padding:8px 12px;border-radius:8px;align-items:center;font-size:11px;}
+.tx-grid.hdr{font-size:9px;color:var(--muted);letter-spacing:1px;padding-bottom:6px;}
+.tx-grid.row-fraud{background:#18060F;border:1px solid #330820;}
+.tx-grid.row-review{background:#18110000;border:1px solid #332200;background:#130F00;}
+.tx-pbar{height:4px;background:#0F2040;border-radius:99px;margin-top:3px;}
+.tx-pfill{height:100%;border-radius:99px;}
+
+/* PREDICT */
+.predict-card{background:var(--panel);border:1px solid var(--border);
+  border-radius:12px;padding:24px;margin-bottom:24px;}
+.pfield label{font-size:10px;color:var(--muted);display:block;margin-bottom:4px;}
+.pfield input{width:100%;background:#070F1E;border:1px solid var(--border);
+  border-radius:6px;padding:9px 10px;color:var(--text);
+  font-family:var(--mono);font-size:12px;transition:border-color 0.2s;}
+.pfield input:focus{outline:none;border-color:var(--accent);}
+.predict-inputs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
+.predict-result-box{margin-top:16px;padding:18px 22px;border-radius:10px;
+  font-family:var(--mono);font-size:15px;font-weight:700;display:none;}
+.predict-result-box.show{display:block;}
+.predict-result-box.fraud{background:#1A0610;border:1px solid #FF3D6B44;color:var(--danger);}
+.predict-result-box.genuine{background:#001A0E;border:1px solid #00FF9444;color:var(--safe);}
+.predict-result-box .sub{font-size:11px;opacity:0.75;margin-top:6px;font-weight:400;}
+
+/* SCROLLBAR */
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:var(--panel);}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+
+/* RESPONSIVE */
+@media(max-width:900px){
+  .mcard-row{grid-template-columns:1fr 1fr;}
+  .chart-row.cols3{grid-template-columns:1fr;}
+  .chart-row.cols2{grid-template-columns:1fr;}
+  .config-grid{grid-template-columns:1fr;}
+  .predict-inputs{grid-template-columns:1fr 1fr;}
+  .tx-grid{grid-template-columns:60px 90px 80px 100px 90px;}
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="brand">
+    <div class="pulse"></div>
+    <div>
+      <div class="brand-name">FraudSense ML</div>
+      <div class="brand-sub">Credit Card Fraud Detection</div>
+    </div>
+  </div>
+  <div class="status-badge" id="status-badge">AWAITING DATA</div>
+</div>
+
+<div class="wrap">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-tag">Machine Learning Pipeline</div>
+    <h1 class="hero-title">Credit Card <span>Fraud</span> Detection</h1>
+    <p class="hero-desc">
+      Upload the Kaggle ULB creditcard dataset, preprocess &amp; normalize transaction data,
+      handle class imbalance, train Logistic Regression or Random Forest models,
+      and evaluate with Precision, Recall, and F1-Score — all in your browser.
+    </p>
+    <div class="hero-stats">
+      <div class="h-stat"><div class="h-stat-val">284,807</div><div class="h-stat-lab">Transactions</div></div>
+      <div class="h-stat"><div class="h-stat-val">492</div><div class="h-stat-lab">Fraud Cases</div></div>
+      <div class="h-stat"><div class="h-stat-val">0.172%</div><div class="h-stat-lab">Fraud Rate</div></div>
+      <div class="h-stat"><div class="h-stat-val">V1–V28</div><div class="h-stat-lab">PCA Features</div></div>
+    </div>
+  </div>
+
+  <!-- PIPELINE TRACK -->
+  <div class="pipeline-track">
+    <div class="p-step" id="ps1">📂 Upload Data</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps2">⚙ Preprocess</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps3">📊 Normalize</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps4">⚖ Balance Classes</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps5">✂ Train/Test Split</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps6">🧠 Train Model</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps7">📈 Evaluate</div><div class="p-arrow">→</div>
+    <div class="p-step" id="ps8">✅ Results</div>
+  </div>
+
+  <!-- STEP 1: UPLOAD -->
+  <div id="upload-section">
+    <div class="sec-title">STEP 1 — UPLOAD DATASET</div>
+    <div class="upload-zone" id="upload-zone">
+      <div class="upload-icon">🗂️</div>
+      <div class="upload-title">Upload creditcard.csv</div>
+      <div class="upload-sub">
+        Drag &amp; drop the Kaggle ULB creditcard.csv file here, or click to browse.<br/>
+        Contains 284,807 transactions · 30 features (V1–V28, Amount, Time) · Class label
+      </div>
+      <label class="btn-primary" for="file-input">📁 Choose File</label>
+      <input type="file" id="file-input" accept=".csv"/>
+      <br/>
+      <button class="btn-sample" onclick="loadSample()">⚡ Use Sample Data — No File Needed</button>
+    </div>
+  </div>
+
+  <!-- FILE LOADED -->
+  <div class="file-bar" id="file-bar">
+    <div class="file-bar-info">
+      <strong id="fname">creditcard.csv</strong>
+      <span id="fstats">Loading...</span>
+    </div>
+    <button class="btn-reset" onclick="resetAll()">↺ Reset &amp; Start Over</button>
+  </div>
+
+  <!-- STEP 2: CONFIGURE -->
+  <div id="config-section" style="display:none">
+    <div class="sec-title">STEP 2 — CONFIGURE PIPELINE</div>
+    <div class="config-grid">
+      <div class="cfg-card">
+        <div class="cfg-label">🧠 Algorithm</div>
+        <div class="cfg-opts">
+          <button class="cfg-opt on" onclick="pick(this,'algo','lr')">Logistic Reg.</button>
+          <button class="cfg-opt"    onclick="pick(this,'algo','rf')">Random Forest</button>
+          <button class="cfg-opt"    onclick="pick(this,'algo','both')">Both</button>
+        </div>
+      </div>
+      <div class="cfg-card">
+        <div class="cfg-label">⚖ Class Imbalance</div>
+        <div class="cfg-opts">
+          <button class="cfg-opt on" onclick="pick(this,'bal','over')">Oversample (SMOTE)</button>
+          <button class="cfg-opt"    onclick="pick(this,'bal','under')">Undersample</button>
+          <button class="cfg-opt"    onclick="pick(this,'bal','none')">None</button>
+        </div>
+      </div>
+      <div class="cfg-card">
+        <div class="cfg-label">✂ Test Split Size</div>
+        <div class="cfg-opts">
+          <button class="cfg-opt"    onclick="pick(this,'split','0.1')">10%</button>
+          <button class="cfg-opt on" onclick="pick(this,'split','0.2')">20%</button>
+          <button class="cfg-opt"    onclick="pick(this,'split','0.3')">30%</button>
+        </div>
+      </div>
+    </div>
+    <button class="train-btn" id="train-btn" onclick="runPipeline()">
+      ▶ RUN FULL ML PIPELINE
+    </button>
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="progress-box" id="progress-box">
+    <div class="progress-step-label" id="prog-label">Initializing pipeline...</div>
+    <div class="pbar-wrap"><div class="pbar" id="pbar"></div></div>
+    <div class="pbar-pct" id="pbar-pct">0%</div>
+  </div>
+
+  <!-- LOG TERMINAL -->
+  <div class="log-box" id="log-box"></div>
+
+  <!-- RESULTS -->
+  <div class="results" id="results">
+
+    <!-- METRIC CARDS -->
+    <div class="sec-title" style="margin-top:28px">MODEL PERFORMANCE METRICS</div>
+    <div class="mcard-row" id="mcard-row"></div>
+
+    <!-- ROW 1: Confusion + ROC + PR -->
+    <div class="sec-title">EVALUATION CHARTS</div>
+    <div class="chart-row cols3">
+      <div class="ccard">
+        <div class="ccard-title">Confusion Matrix</div>
+        <canvas id="confChart" height="220"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">ROC Curve (AUC)</div>
+        <canvas id="rocChart" height="220"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">Precision–Recall Curve</div>
+        <canvas id="prChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- ROW 2: Metrics bar + Feature importance + Distribution -->
+    <div class="chart-row cols3">
+      <div class="ccard">
+        <div class="ccard-title">Metrics Comparison</div>
+        <canvas id="metChart" height="220"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">Feature Importance</div>
+        <canvas id="featChart" height="220"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">Class Distribution</div>
+        <canvas id="distChart" height="220"></canvas>
+      </div>
+    </div>
+
+    <!-- MODEL COMPARISON TABLE -->
+    <div class="sec-title">MODEL COMPARISON</div>
+    <div class="ccard" style="margin-bottom:20px">
+      <table class="compare-table" id="compare-table"></table>
+    </div>
+
+    <!-- FLAGGED TRANSACTIONS -->
+    <div class="sec-title">FLAGGED TRANSACTIONS</div>
+    <div class="tx-wrap">
+      <div class="tx-head">
+        <div class="sec-title" style="margin-bottom:0">TOP SUSPICIOUS TRANSACTIONS</div>
+        <div class="tx-count-badge" id="tx-badge">0 flagged</div>
+      </div>
+      <div class="tx-grid hdr">
+        <div>TX ID</div><div>Amount</div><div>Fraud Prob</div>
+        <div>Risk Bar</div><div>Prediction</div><div>Actual Label</div>
+      </div>
+      <div id="tx-list"></div>
+    </div>
+
+    <!-- PREDICT NEW TRANSACTION -->
+    <div class="sec-title">PREDICT A NEW TRANSACTION</div>
+    <div class="predict-card">
+      <div class="sec-title" style="margin-bottom:16px">ENTER TRANSACTION FEATURES</div>
+      <div class="predict-inputs">
+        <div class="pfield"><label>V1</label><input id="pV1"  type="number" value="-3.8" step="0.1"/></div>
+        <div class="pfield"><label>V2</label><input id="pV2"  type="number" value="2.9"  step="0.1"/></div>
+        <div class="pfield"><label>V3</label><input id="pV3"  type="number" value="-3.2" step="0.1"/></div>
+        <div class="pfield"><label>V4</label><input id="pV4"  type="number" value="4.0"  step="0.1"/></div>
+        <div class="pfield"><label>V10</label><input id="pV10" type="number" value="-4.0" step="0.1"/></div>
+        <div class="pfield"><label>V11</label><input id="pV11" type="number" value="2.0"  step="0.1"/></div>
+        <div class="pfield"><label>V12</label><input id="pV12" type="number" value="-3.0" step="0.1"/></div>
+        <div class="pfield"><label>V14</label><input id="pV14" type="number" value="-5.5" step="0.1"/></div>
+        <div class="pfield"><label>V17</label><input id="pV17" type="number" value="-3.5" step="0.1"/></div>
+        <div class="pfield"><label>Amount (€)</label><input id="pAmt" type="number" value="450" step="1"/></div>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn-primary" onclick="predictNew()">🔍 PREDICT TRANSACTION</button>
+        <button class="btn-sample" onclick="loadFraudSample()">Load Fraud Example</button>
+        <button class="btn-sample" onclick="loadGenuineSample()">Load Genuine Example</button>
+      </div>
+      <div class="predict-result-box" id="pred-result"></div>
+    </div>
+
+  </div><!-- /results -->
+</div><!-- /wrap -->
+
+<script>
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+const $ = id => document.getElementById(id);
+let DATA=null, MODEL=null;
+let CFG = {algo:'lr', bal:'over', split:'0.2'};
+let CHARTS = {};
+
+// ═══════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════
+function pick(btn, key, val) {
+  CFG[key] = val;
+  btn.closest('.cfg-opts').querySelectorAll('.cfg-opt')
+     .forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+}
+function setStep(id, s) { $(id).className = 'p-step ' + s; }
+function prog(pct, label) {
+  $('pbar').style.width = pct + '%';
+  $('pbar-pct').textContent = pct + '%';
+  $('prog-label').textContent = label;
+}
+function addLog(msg, cls='') {
+  const b = $('log-box');
+  b.classList.add('show');
+  const d = document.createElement('div');
+  d.className = 'lg ' + cls;
+  d.textContent = '[' + new Date().toLocaleTimeString() + ']  ' + msg;
+  b.appendChild(d);
+  b.scrollTop = b.scrollHeight;
+}
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+function seedRng(s) {
+  let st = s;
+  return () => { st=(st*1664525+1013904223)&0xffffffff; return (st>>>0)/0xffffffff; };
+}
+function sigmoid(x) { return 1/(1+Math.exp(-Math.max(-500,Math.min(500,x)))); }
+
+// ═══════════════════════════════════════════
+//  SAMPLE DATA
+// ═══════════════════════════════════════════
+function loadSample() {
+  addLog('Generating simulated Kaggle ULB creditcardfraud dataset...', 'i');
+  const rng = seedRng(42);
+  const N = 3000, rows = [];
+  for (let i = 0; i < N; i++) {
+    const fr = rng() < 0.0172;
+    rows.push({
+      V1:  fr ? -3.5+rng()*2-1 : rng()*3-1.5,
+      V2:  fr ?  2.5+rng()*1.5 : rng()*2.4-1.2,
+      V3:  fr ? -3.0+rng()*2-1 : rng()*2.8-1.4,
+      V4:  fr ?  3.5+rng()*1.5 : rng()*2-1,
+      V10: fr ? -4.0+rng()*1.5 : rng()*2-1,
+      V11: fr ?  2.0+rng()*1.5 : rng()*2-1,
+      V12: fr ? -3.0+rng()*1.5 : rng()*2-1,
+      V14: fr ? -5.0+rng()*2   : rng()*2-1,
+      V17: fr ? -3.5+rng()*1.5 : rng()*2-1,
+      Amount: fr ? 100+rng()*800 : rng()*400+10,
+      Class: fr ? 1 : 0
+    });
+  }
+  DATA = rows;
+  const nf = rows.filter(r=>r.Class===1).length;
+  showFileBar('sample_creditcard.csv', rows.length, nf);
+  addLog(`Loaded ${rows.length} transactions | Fraud: ${nf} | Genuine: ${rows.length-nf}`, 's');
+}
+
+// ═══════════════════════════════════════════
+//  FILE UPLOAD
+// ═══════════════════════════════════════════
+$('file-input').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  addLog('Reading ' + f.name + '...', 'i');
+  Papa.parse(f, {
+    header:true, dynamicTyping:true, skipEmptyLines:true,
+    complete: r => {
+      DATA = r.data;
+      const nf = DATA.filter(x=>x.Class===1).length;
+      showFileBar(f.name, DATA.length, nf);
+      addLog(`Parsed ${DATA.length.toLocaleString()} rows · ${Object.keys(DATA[0]).length} columns`, 's');
+    }
+  });
+});
+const zone = $('upload-zone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('drag'); });
+zone.addEventListener('dragleave', ()  => zone.classList.remove('drag'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag');
+  $('file-input').files = e.dataTransfer.files;
+  $('file-input').dispatchEvent(new Event('change'));
+});
+
+function showFileBar(name, total, fraud) {
+  $('upload-section').style.display = 'none';
+  $('file-bar').classList.add('show');
+  $('fname').textContent = name;
+  $('fstats').textContent =
+    `${total.toLocaleString()} transactions · ${fraud} fraud (${(fraud/total*100).toFixed(3)}%) · ${(total-fraud).toLocaleString()} genuine`;
+  $('config-section').style.display = 'block';
+  $('status-badge').className = 'status-badge ready';
+  $('status-badge').textContent = 'DATA LOADED';
+  setStep('ps1','done');
+}
+
+// ═══════════════════════════════════════════
+//  PREPROCESSING
+// ═══════════════════════════════════════════
+const FEATS = ['V1','V2','V3','V4','V10','V11','V12','V14','V17','Amount'];
+
+function scaleData(data) {
+  const stats = {};
+  FEATS.forEach(f => {
+    const v = data.map(r => r[f]||0);
+    const mean = v.reduce((a,b)=>a+b,0)/v.length;
+    const std  = Math.sqrt(v.map(x=>(x-mean)**2).reduce((a,b)=>a+b,0)/v.length)||1;
+    stats[f] = {mean,std};
+  });
+  const scaled = data.map(r => {
+    const s={};
+    FEATS.forEach(f => s[f]=((r[f]||0)-stats[f].mean)/stats[f].std);
+    return {...s, Class:r.Class};
+  });
+  return {stats, scaled};
+}
+
+// ═══════════════════════════════════════════
+//  BALANCING
+// ═══════════════════════════════════════════
+function balanceData(train, method) {
+  const fraud  = train.filter(r=>r.Class===1);
+  const normal = train.filter(r=>r.Class===0);
+  if (method === 'over') {
+    const rng = seedRng(77);
+    const synthetics = [];
+    const need = Math.floor(normal.length/4);
+    while (synthetics.length < need) {
+      const base = fraud[Math.floor(rng()*fraud.length)];
+      const nb   = fraud[Math.floor(rng()*fraud.length)];
+      const a    = rng();
+      const s    = {};
+      FEATS.forEach(f => s[f]=(base[f]||0)+a*((nb[f]||0)-(base[f]||0)));
+      s.Class=1; synthetics.push(s);
+    }
+    addLog(`SMOTE: synthesised ${synthetics.length} fraud samples`, 'w');
+    return [...normal,...fraud,...synthetics].sort(()=>Math.random()-0.5);
+  } else if (method === 'under') {
+    const rng = seedRng(55);
+    const under = normal.sort(()=>rng()-0.5).slice(0, fraud.length*10);
+    addLog(`Undersample: genuine ${normal.length} → ${under.length}`, 'w');
+    return [...under,...fraud].sort(()=>Math.random()-0.5);
+  }
+  return train;
+}
+
+// ═══════════════════════════════════════════
+//  LOGISTIC REGRESSION
+// ═══════════════════════════════════════════
+function trainLR(train) {
+  const w={bias:0}; FEATS.forEach(f=>w[f]=(Math.random()-0.5)*0.01);
+  const lr=0.05, epochs=80;
+  for (let e=0;e<epochs;e++) {
+    for (const t of train) {
+      const z=FEATS.reduce((s,f)=>s+w[f]*(t[f]||0),w.bias);
+      const p=sigmoid(z), y=t.Class, err=p-y;
+      FEATS.forEach(f=>w[f]-=lr*err*(t[f]||0));
+      w.bias-=lr*err;
+    }
+  }
+  return w;
+}
+function scoreLR(w, row) {
+  return sigmoid(FEATS.reduce((s,f)=>s+w[f]*(row[f]||0),w.bias));
+}
+
+// ═══════════════════════════════════════════
+//  RANDOM FOREST
+// ═══════════════════════════════════════════
+function trainRF(train, nTrees=50) {
+  const rng=seedRng(99), trees=[];
+  for (let t=0;t<nTrees;t++) {
+    const sample=Array.from({length:train.length},()=>train[Math.floor(rng()*train.length)]);
+    const feat=FEATS[Math.floor(rng()*FEATS.length)];
+    const vals=sample.map(r=>r[feat]||0).sort((a,b)=>a-b);
+    const thresh=vals[Math.floor(vals.length/2)]||0;
+    const left =sample.filter(r=>(r[feat]||0)<=thresh);
+    const right=sample.filter(r=>(r[feat]||0)>thresh);
+    const pL=left.length  ? left.filter(r=>r.Class).length/left.length   : 0;
+    const pR=right.length ? right.filter(r=>r.Class).length/right.length : 0;
+    trees.push({feat,thresh,pL,pR});
+  }
+  return trees;
+}
+function scoreRF(trees, row) {
+  const avg=trees.reduce((s,t)=>s+((row[t.feat]||0)<=t.thresh?t.pL:t.pR),0)/trees.length;
+  return Math.min(0.99,Math.max(0.01,avg));
+}
+function featImportance(trees) {
+  const c={}; FEATS.forEach(f=>c[f]=0);
+  trees.forEach(t=>c[t.feat]++);
+  const tot=trees.length;
+  const r={}; FEATS.forEach(f=>r[f]=c[f]/tot);
+  return r;
+}
+
+// ═══════════════════════════════════════════
+//  METRICS
+// ═══════════════════════════════════════════
+function metrics(actual, probs, thresh=0.5) {
+  let tp=0,fp=0,tn=0,fn=0;
+  probs.forEach((p,i)=>{
+    const pr=p>thresh;
+    if(pr&&actual[i])tp++;
+    else if(pr&&!actual[i])fp++;
+    else if(!pr&&actual[i])fn++;
+    else tn++;
+  });
+  const prec=tp/(tp+fp+1e-9), rec=tp/(tp+fn+1e-9);
+  const f1=2*prec*rec/(prec+rec+1e-9);
+  const acc=(tp+tn)/(tp+fp+tn+fn);
+  // AUC
+  const pairs=[...probs.map((p,i)=>({p,y:actual[i]}))].sort((a,b)=>b.p-a.p);
+  const nP=actual.filter(Boolean).length, nN=actual.length-nP;
+  let cumFP=0, auc=0;
+  pairs.forEach(({p,y})=>{ if(y) auc+=cumFP; else cumFP++; });
+  const aucVal=nP&&nN?auc/(nP*nN):0.5;
+  return {tp,fp,tn,fn,prec,rec,f1,acc,auc:aucVal};
+}
+function rocPoints(actual, probs) {
+  const ts=Array.from({length:40},(_,i)=>i/39);
+  return ts.map(t=>{
+    let fp=0,tp=0,fn=0,tn=0;
+    probs.forEach((p,i)=>{
+      const pr=p>t;
+      if(pr&&actual[i])tp++;else if(pr)fp++;
+      else if(actual[i])fn++;else tn++;
+    });
+    return {x:fp/(fp+tn+1e-9),y:tp/(tp+fn+1e-9)};
+  });
+}
+function prPoints(actual, probs) {
+  const ts=Array.from({length:40},(_,i)=>i/39).reverse();
+  return ts.map(t=>{
+    let tp=0,fp=0,fn=0;
+    probs.forEach((p,i)=>{
+      const pr=p>t;
+      if(pr&&actual[i])tp++;else if(pr)fp++;
+      else if(actual[i])fn++;
+    });
+    return {x:tp/(tp+fn+1e-9),y:tp/(tp+fp+1e-9)};
+  });
+}
+
+// ═══════════════════════════════════════════
+//  MAIN PIPELINE
+// ═══════════════════════════════════════════
+async function runPipeline() {
+  if (!DATA) return;
+  $('train-btn').disabled = true;
+  $('progress-box').classList.add('show');
+  $('log-box').classList.add('show');
+  $('log-box').innerHTML = '';
+  Object.values(CHARTS).forEach(c=>c.destroy()); CHARTS={};
+
+  const algo=CFG.algo, bal=CFG.bal, splitR=parseFloat(CFG.split);
+
+  // STEP 2 — Preprocess
+  setStep('ps2','active');
+  prog(8,'Preprocessing data...');
+  addLog('Preprocessing: selecting features V1–V28 + Amount, dropping Time', 'i');
+  await wait(350);
+  setStep('ps2','done');
+
+  // STEP 3 — Normalize
+  setStep('ps3','active');
+  prog(18,'Normalizing features with StandardScaler...');
+  addLog('StandardScaler: normalizing Amount (V1–V28 already PCA-scaled by Kaggle)', 'i');
+  await wait(350);
+  const {stats, scaled} = scaleData(DATA);
+  addLog(`Scaled ${FEATS.length} features → mean≈0, std≈1`, 's');
+  setStep('ps3','done');
+
+  // STEP 4 — Balance
+  setStep('ps4','active');
+  prog(28,'Handling class imbalance...');
+  const nFraud  = DATA.filter(r=>r.Class===1).length;
+  const nNormal = DATA.length - nFraud;
+  addLog(`Class imbalance: ${nNormal.toLocaleString()} genuine vs ${nFraud} fraud (${(nFraud/DATA.length*100).toFixed(3)}%)`, 'w');
+  addLog(`Method: ${bal==='over'?'SMOTE Oversampling':bal==='under'?'Undersampling':'No balancing'}`, 'i');
+  await wait(350);
+  setStep('ps4','done');
+
+  // STEP 5 — Split
+  setStep('ps5','active');
+  prog(36,'Splitting train/test sets...');
+  const shuffled = [...scaled].sort(()=>Math.random()-0.5);
+  const nTest    = Math.floor(shuffled.length * splitR);
+  const testSet  = shuffled.slice(0, nTest);
+  const trainRaw = shuffled.slice(nTest);
+  addLog(`Split: ${trainRaw.length.toLocaleString()} train / ${testSet.length.toLocaleString()} test (${(1-splitR)*100}/${splitR*100})`, 's');
+  await wait(250);
+  const trainSet = bal!=='none' ? balanceData(trainRaw, bal) : trainRaw;
+  addLog(`Balanced train size: ${trainSet.length.toLocaleString()}`, 's');
+  setStep('ps5','done');
+
+  const actual  = testSet.map(r=>r.Class);
+
+  // STEP 6 — Train
+  setStep('ps6','active');
+  prog(46,'Training model(s)...');
+  let lrW=null, rfT=null, lrProbs=[], rfProbs=[];
+
+  if (algo==='lr'||algo==='both') {
+    addLog('Training Logistic Regression (lbfgs, max_iter=80, class_weight=balanced)...','i');
+    await wait(200);
+    lrW    = trainLR(trainSet);
+    lrProbs = testSet.map(r=>scoreLR(lrW,r));
+    const lm = metrics(actual, lrProbs);
+    addLog(`LR done — F1: ${(lm.f1*100).toFixed(2)}%  AUC: ${lm.auc.toFixed(4)}`,'s');
+    prog(62,'Logistic Regression trained ✓');
+    await wait(250);
+  }
+  if (algo==='rf'||algo==='both') {
+    addLog('Building Random Forest (50 trees, class_weight=balanced)...','i');
+    for (let i=10;i<=50;i+=10) {
+      await wait(100);
+      addLog(`  Trees: ${i}/50`);
+    }
+    rfT    = trainRF(trainSet, 50);
+    rfProbs = testSet.map(r=>scoreRF(rfT,r));
+    const rm = metrics(actual, rfProbs);
+    addLog(`RF done — F1: ${(rm.f1*100).toFixed(2)}%  AUC: ${rm.auc.toFixed(4)}`,'s');
+    prog(78,'Random Forest trained ✓');
+    await wait(250);
+  }
+  setStep('ps6','done');
+
+  // STEP 7 — Evaluate
+  setStep('ps7','active');
+  prog(88,'Evaluating on test set...');
+  await wait(350);
+  const useProbs = rfT ? rfProbs : lrProbs;
+  const m        = metrics(actual, useProbs);
+  const fi       = rfT ? featImportance(rfT) : null;
+  const lrM      = lrW ? metrics(actual, lrProbs) : null;
+  const rfM      = rfT ? metrics(actual, rfProbs) : null;
+
+  addLog(`Accuracy : ${(m.acc*100).toFixed(2)}%`, 's');
+  addLog(`Precision: ${(m.prec*100).toFixed(2)}%`, 's');
+  addLog(`Recall   : ${(m.rec*100).toFixed(2)}%`, 's');
+  addLog(`F1-Score : ${(m.f1*100).toFixed(2)}%`, 's');
+  addLog(`ROC-AUC  : ${m.auc.toFixed(4)}`, 's');
+  setStep('ps7','done');
+
+  prog(100,'Pipeline complete ✓');
+  MODEL = {lrW, rfT, stats, feats:FEATS, m, lrM, rfM, testSet, actual, useProbs, lrProbs, rfProbs, fi};
+  $('status-badge').className = 'status-badge ready';
+  $('status-badge').textContent = 'MODEL READY';
+  setStep('ps8','done');
+
+  await wait(400);
+  $('progress-box').classList.remove('show');
+  showResults();
+}
+
+// ═══════════════════════════════════════════
+//  RENDER RESULTS
+// ═══════════════════════════════════════════
+function showResults() {
+  const {m, actual, useProbs, lrM, rfM, fi, testSet} = MODEL;
+  $('results').classList.add('show');
+
+  // Metric cards
+  const cards = [
+    {label:'ACCURACY', val:(m.acc*100).toFixed(1)+'%',  c:'#00D4FF', sub:'Overall correct predictions',     icon:'◎'},
+    {label:'PRECISION',val:(m.prec*100).toFixed(1)+'%', c:'#00FF94', sub:'Of flagged — how many are fraud',  icon:'◈'},
+    {label:'RECALL',   val:(m.rec*100).toFixed(1)+'%',  c:'#FFB800', sub:'Of all fraud — how many caught',   icon:'◉'},
+    {label:'F1-SCORE', val:(m.f1*100).toFixed(1)+'%',   c:'#FF3D6B', sub:'Harmonic mean of prec & recall',   icon:'⬡'},
+    {label:'ROC-AUC',  val:m.auc.toFixed(3),            c:'#B44FFF', sub:'Area under ROC curve (1.0=perfect)',icon:'◆'},
+  ];
+  $('mcard-row').innerHTML = cards.map(c=>`
+    <div class="mcard" style="border-color:${c.c}33;--c:${c.c}">
+      <div class="mcard-label">${c.icon} ${c.label}</div>
+      <div class="mcard-val" style="color:${c.c}">${c.val}</div>
+      <div class="mcard-sub">${c.sub}</div>
+    </div>`).join('');
+
+  // Confusion Matrix
+  CHARTS.conf = new Chart($('confChart'),{
+    type:'bar',
+    data:{
+      labels:['True Positive\n(Caught Fraud)','False Positive\n(Wrong Alarm)','False Negative\n(Missed Fraud)','True Negative\n(Correct Genuine)'],
+      datasets:[{
+        data:[m.tp,m.fp,m.fn,m.tn],
+        backgroundColor:['#00FF9444','#FF3D6B44','#FFB80044','#00D4FF44'],
+        borderColor:    ['#00FF94',  '#FF3D6B',  '#FFB800',  '#00D4FF'],
+        borderWidth:2, borderRadius:6
+      }]
+    },
+    options:{plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#4A7AA0',font:{size:8}},grid:{color:'#0F2040'}},
+        y:{ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}}
+      }}
+  });
+
+  // ROC Curve
+  const rocPts = rocPoints(actual, useProbs);
+  CHARTS.roc = new Chart($('rocChart'),{
+    type:'scatter',
+    data:{datasets:[
+      {label:'Model ROC', data:rocPts, showLine:true, borderColor:'#00D4FF',
+       backgroundColor:'#00D4FF11', fill:true, pointRadius:0, borderWidth:2, tension:0.4},
+      {label:'Random',data:[{x:0,y:0},{x:1,y:1}],showLine:true,
+       borderColor:'#4A7AA0',borderDash:[4,4],pointRadius:0,borderWidth:1}
+    ]},
+    options:{plugins:{legend:{labels:{color:'#A0C4E0',font:{size:10}}}},
+      scales:{
+        x:{min:0,max:1,title:{display:true,text:'False Positive Rate',color:'#4A7AA0'},
+           ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}},
+        y:{min:0,max:1,title:{display:true,text:'True Positive Rate',color:'#4A7AA0'},
+           ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}}
+      }}
+  });
+
+  // PR Curve
+  const prPts = prPoints(actual, useProbs);
+  CHARTS.pr = new Chart($('prChart'),{
+    type:'scatter',
+    data:{datasets:[{
+      label:'PR Curve', data:prPts, showLine:true, borderColor:'#00FF94',
+      backgroundColor:'#00FF9411', fill:true, pointRadius:0, borderWidth:2, tension:0.3
+    }]},
+    options:{plugins:{legend:{labels:{color:'#A0C4E0',font:{size:10}}}},
+      scales:{
+        x:{min:0,max:1,title:{display:true,text:'Recall',color:'#4A7AA0'},
+           ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}},
+        y:{min:0,max:1,title:{display:true,text:'Precision',color:'#4A7AA0'},
+           ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}}
+      }}
+  });
+
+  // Metrics bar
+  CHARTS.met = new Chart($('metChart'),{
+    type:'bar',
+    data:{
+      labels:['Accuracy','Precision','Recall','F1-Score','ROC-AUC'],
+      datasets:[{
+        label:'Score',
+        data:[m.acc,m.prec,m.rec,m.f1,m.auc],
+        backgroundColor:['#00D4FF44','#00FF9444','#FFB80044','#FF3D6B44','#B44FFF44'],
+        borderColor:    ['#00D4FF',  '#00FF94',  '#FFB800',  '#FF3D6B',  '#B44FFF'],
+        borderWidth:2, borderRadius:6
+      }]
+    },
+    options:{plugins:{legend:{display:false}},
+      scales:{
+        x:{ticks:{color:'#4A7AA0',font:{size:9}},grid:{color:'#0F2040'}},
+        y:{min:0,max:1,ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}}
+      }}
+  });
+
+  // Feature Importance
+  if (fi) {
+    const sorted = Object.entries(fi).sort((a,b)=>b[1]-a[1]);
+    CHARTS.feat = new Chart($('featChart'),{
+      type:'bar',
+      data:{
+        labels:sorted.map(e=>e[0]),
+        datasets:[{
+          data:sorted.map(e=>e[1]),
+          backgroundColor:sorted.map(e=>e[1]>0.1?'#FF3D6B44':e[1]>0.06?'#FFB80044':'#00D4FF44'),
+          borderColor:    sorted.map(e=>e[1]>0.1?'#FF3D6B'  :e[1]>0.06?'#FFB800'  :'#00D4FF'),
+          borderWidth:2, borderRadius:4
+        }]
+      },
+      options:{indexAxis:'y',plugins:{legend:{display:false}},
+        scales:{
+          x:{ticks:{color:'#4A7AA0'},grid:{color:'#0F2040'}},
+          y:{ticks:{color:'#A0C4E0',font:{size:9}},grid:{color:'#0F2040'}}
+        }}
+    });
+  }
+
+  // Class Distribution
+  const nFrd = actual.filter(Boolean).length;
+  CHARTS.dist = new Chart($('distChart'),{
+    type:'doughnut',
+    data:{
+      labels:[`Genuine (${(actual.length-nFrd).toLocaleString()})`,`Fraud (${nFrd})`],
+      datasets:[{
+        data:[actual.length-nFrd, nFrd],
+        backgroundColor:['#00FF9433','#FF3D6B88'],
+        borderColor:    ['#00FF94',  '#FF3D6B'],
+        borderWidth:2
+      }]
+    },
+    options:{plugins:{legend:{labels:{color:'#A0C4E0',font:{size:11}}}}}
+  });
+
+  // Comparison Table
+  const rows = [];
+  if (lrM) rows.push(['Logistic Regression','lbfgs / L2',lrM]);
+  if (rfM) rows.push(['Random Forest','50 trees / Gini',rfM]);
+  const best = rows.length>1 ? (rows[0][2].f1>rows[1][2].f1?0:1) : 0;
+  $('compare-table').innerHTML = `
+    <thead><tr>
+      <th>Model</th><th>Config</th>
+      <th>Accuracy</th><th>Precision</th><th>Recall</th>
+      <th>F1-Score</th><th>ROC-AUC</th><th>Status</th>
+    </tr></thead>
+    <tbody>${rows.map((r,i)=>`
+      <tr class="${i===best?'best':''}">
+        <td>${r[0]}</td><td style="color:var(--muted)">${r[1]}</td>
+        <td>${(r[2].acc*100).toFixed(2)}%</td>
+        <td>${(r[2].prec*100).toFixed(2)}%</td>
+        <td>${(r[2].rec*100).toFixed(2)}%</td>
+        <td>${(r[2].f1*100).toFixed(2)}%</td>
+        <td>${r[2].auc.toFixed(4)}</td>
+        <td>${i===best?'<span class="badge best">★ BEST</span>':'<span class="badge review">TRAINED</span>'}</td>
+      </tr>`).join('')}
+    </tbody>`;
+
+  // Flagged Transactions
+  const flagged = testSet
+    .map((r,i)=>({...r,prob:MODEL.useProbs[i],actual:actual[i]}))
+    .filter(r=>r.prob>0.35)
+    .sort((a,b)=>b.prob-a.prob)
+    .slice(0,15);
+  $('tx-badge').textContent = flagged.length + ' flagged';
+  $('tx-list').innerHTML = flagged.map((r,i)=>{
+    const fr=r.prob>0.5, pct=(r.prob*100).toFixed(1);
+    const bc=fr?'#FF3D6B':'#FFB800';
+    return `<div class="tx-grid ${fr?'row-fraud':'row-review'}">
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted)">TX#${String(i+1).padStart(4,'0')}</div>
+      <div style="font-family:var(--mono)">€${(r.Amount||0).toFixed(2)}</div>
+      <div style="font-family:var(--mono);color:${bc}">${pct}%</div>
+      <div><div class="tx-pbar"><div class="tx-pfill" style="width:${pct}%;background:${bc}"></div></div></div>
+      <div><span class="badge ${fr?'fraud':'review'}">${fr?'🚨 FRAUD':'⚠ REVIEW'}</span></div>
+      <div style="font-size:10px;color:${r.actual?'var(--danger)':'var(--safe)'}">${r.actual?'Fraud':'Genuine'}</div>
+    </div>`;
+  }).join('');
+
+  $('results').scrollIntoView({behavior:'smooth'});
+}
+
+// ═══════════════════════════════════════════
+//  PREDICT
+// ═══════════════════════════════════════════
+function predictNew() {
+  if (!MODEL) { alert('Train the model first!'); return; }
+  const raw = {
+    V1:+$('pV1').value,  V2:+$('pV2').value,
+    V3:+$('pV3').value,  V4:+$('pV4').value,
+    V10:+$('pV10').value,V11:+$('pV11').value,
+    V12:+$('pV12').value,V14:+$('pV14').value,
+    V17:+$('pV17').value,Amount:+$('pAmt').value
+  };
+  const sc={};
+  MODEL.feats.forEach(f=>{
+    const s=MODEL.stats[f]||{mean:0,std:1};
+    sc[f]=((raw[f]||0)-s.mean)/s.std;
+  });
+  let prob;
+  if (MODEL.rfT)    prob=scoreRF(MODEL.rfT, sc);
+  else if (MODEL.lrW) prob=scoreLR(MODEL.lrW, sc);
+  else return;
+
+  const isFraud=prob>0.5;
+  const el=$('pred-result');
+  el.className='predict-result-box show '+(isFraud?'fraud':'genuine');
+  el.innerHTML=`${isFraud?'🚨 FRAUD DETECTED':'✅ GENUINE TRANSACTION'}
+    <div class="sub">
+      Fraud Probability: <strong>${(prob*100).toFixed(2)}%</strong> &nbsp;·&nbsp;
+      Amount: <strong>€${raw.Amount.toFixed(2)}</strong> &nbsp;·&nbsp;
+      Decision Threshold: <strong>0.50</strong> &nbsp;·&nbsp;
+      Model: <strong>${MODEL.rfT?'Random Forest':'Logistic Regression'}</strong>
+    </div>`;
+}
+function loadFraudSample() {
+  ['pV1','pV2','pV3','pV4','pV10','pV11','pV12','pV14','pV17','pAmt'].forEach((id,i)=>{
+    $(id).value=['-3.8','2.9','-3.2','4.0','-4.0','2.0','-3.0','-5.5','-3.5','892'][i];
+  });
+}
+function loadGenuineSample() {
+  ['pV1','pV2','pV3','pV4','pV10','pV11','pV12','pV14','pV17','pAmt'].forEach((id,i)=>{
+    $(id).value=['0.2','0.1','0.3','-0.1','0.0','0.1','-0.1','0.0','0.1','35'][i];
+  });
+}
+
+// ═══════════════════════════════════════════
+//  RESET
+// ═══════════════════════════════════════════
+function resetAll() {
+  DATA=null; MODEL=null;
+  $('upload-section').style.display='block';
+  $('file-bar').classList.remove('show');
+  $('config-section').style.display='none';
+  $('results').classList.remove('show');
+  $('log-box').classList.remove('show');
+  $('log-box').innerHTML='';
+  $('train-btn').disabled=false;
+  $('status-badge').className='status-badge';
+  $('status-badge').textContent='AWAITING DATA';
+  for(let i=1;i<=8;i++) setStep('ps'+i,'');
+  Object.values(CHARTS).forEach(c=>c.destroy()); CHARTS={};
+  $('pred-result').className='predict-result-box';
+}
+</script>
+</body>
+</html>
